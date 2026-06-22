@@ -156,3 +156,97 @@ test("GET /api/ai/providers returns runtime status with auth", async () => {
     await close(app);
   }
 });
+
+function makeMultiClientConfig() {
+  return {
+    clients: new Map([
+      ["pass-obsidian", "obsidian"],
+      ["pass-mcp", "mcp"]
+    ]),
+    providerOrder: ["openai"],
+    providerTimeoutMs: 1000,
+    providers: {
+      openai: { apiKey: "", model: "m" },
+      anthropic: { apiKey: "", model: "m" },
+      gemini: { apiKey: "", model: "m" }
+    }
+  };
+}
+
+test("multi-client: each known password authenticates successfully", async () => {
+  const mockRouter = {
+    async chat() {
+      return { provider: "openai", model: "m", content: "ok", usage: null, attempts: [] };
+    },
+    getStatus() { return {}; }
+  };
+
+  const app = createApp({ config: makeMultiClientConfig(), router: mockRouter });
+  const baseUrl = await listen(app);
+
+  try {
+    for (const password of ["pass-obsidian", "pass-mcp"]) {
+      const response = await fetch(`${baseUrl}/api/ai/chat`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-password": password },
+        body: JSON.stringify({ messages: [{ role: "user", content: "Hi" }] })
+      });
+      assert.equal(response.status, 200, `expected 200 for password ${password}`);
+    }
+  } finally {
+    await close(app);
+  }
+});
+
+test("multi-client: unknown password returns 401", async () => {
+  const app = createApp({ config: makeMultiClientConfig() });
+  const baseUrl = await listen(app);
+
+  try {
+    const response = await fetch(`${baseUrl}/api/ai/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-password": "wrong" },
+      body: JSON.stringify({ messages: [{ role: "user", content: "Hi" }] })
+    });
+    assert.equal(response.status, 401);
+  } finally {
+    await close(app);
+  }
+});
+
+test("multi-client: rate limits are isolated per client identity", async () => {
+  let callsPerClient = {};
+  const mockRateLimiter = {
+    consume(clientId) {
+      callsPerClient[clientId] = (callsPerClient[clientId] || 0) + 1;
+      return { allowed: true, limit: 10, remaining: 9, resetAt: Date.now() + 60000 };
+    }
+  };
+
+  const mockRouter = {
+    async chat() {
+      return { provider: "openai", model: "m", content: "ok", usage: null, attempts: [] };
+    },
+    getStatus() { return {}; }
+  };
+
+  const app = createApp({ config: makeMultiClientConfig(), router: mockRouter, rateLimiter: mockRateLimiter });
+  const baseUrl = await listen(app);
+
+  try {
+    const post = (password) => fetch(`${baseUrl}/api/ai/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-password": password },
+      body: JSON.stringify({ messages: [{ role: "user", content: "Hi" }] })
+    });
+
+    await post("pass-obsidian");
+    await post("pass-obsidian");
+    await post("pass-mcp");
+
+    assert.equal(callsPerClient["obsidian"], 2);
+    assert.equal(callsPerClient["mcp"], 1);
+  } finally {
+    await close(app);
+  }
+});

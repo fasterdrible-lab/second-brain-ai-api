@@ -68,7 +68,7 @@ export function createProviderRouter({
       return breaker.getStatus();
     },
 
-    async streamChat({ messages, providerOrder: requestProviderOrder, requestId }) {
+    async streamChat({ messages, providerOrder: requestProviderOrder, requestId, clientId }) {
       const attempts = [];
       const order = requestProviderOrder?.length ? requestProviderOrder : providerOrder;
 
@@ -122,6 +122,7 @@ export function createProviderRouter({
 
           logger?.logAttempt({
             requestId,
+            clientId,
             provider: provider.name,
             model: provider.model,
             status: "stream_start",
@@ -159,7 +160,7 @@ export function createProviderRouter({
             nextRetryAt: health.openedUntil ? new Date(health.openedUntil).toISOString() : null
           });
 
-          logger?.logAttempt({ requestId, provider: provider.name, status: "failed", latencyMs, error: reason });
+          logger?.logAttempt({ requestId, clientId, provider: provider.name, status: "failed", latencyMs, error: reason });
 
           if (!retryable) {
             throw new ProviderRouterError("Provider failed with a non-retryable error", attempts);
@@ -174,7 +175,7 @@ export function createProviderRouter({
       throw new ProviderRouterError("No AI provider completed the stream", attempts);
     },
 
-    async chat({ messages, providerOrder: requestProviderOrder, requestId }) {
+    async chat({ messages, providerOrder: requestProviderOrder, requestId, clientId }) {
       const attempts = [];
       const order = requestProviderOrder?.length ? requestProviderOrder : providerOrder;
 
@@ -188,7 +189,7 @@ export function createProviderRouter({
             reason: "unknown_provider"
           };
           attempts.push(attempt);
-          logger?.logAttempt({ requestId, ...attempt });
+          logger?.logAttempt({ requestId, clientId, ...attempt });
           continue;
         }
 
@@ -199,14 +200,14 @@ export function createProviderRouter({
             reason: "missing_api_key"
           };
           attempts.push(attempt);
-          logger?.logAttempt({ requestId, ...attempt });
+          logger?.logAttempt({ requestId, clientId, ...attempt });
           continue;
         }
 
         const circuitSkip = breaker.getSkip(provider.name);
         if (circuitSkip) {
           attempts.push(circuitSkip);
-          logger?.logAttempt({ requestId, ...circuitSkip });
+          logger?.logAttempt({ requestId, clientId, ...circuitSkip });
           continue;
         }
 
@@ -230,6 +231,7 @@ export function createProviderRouter({
 
           logger?.logAttempt({
             requestId,
+            clientId,
             provider: result.provider,
             model: result.model,
             status,
@@ -267,6 +269,7 @@ export function createProviderRouter({
 
           logger?.logAttempt({
             requestId,
+            clientId,
             provider: provider.name,
             status: "failed",
             latencyMs,

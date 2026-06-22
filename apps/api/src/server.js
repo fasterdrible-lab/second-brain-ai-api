@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { getProviderStatus, loadConfig } from "./config.js";
 import { createLogger } from "./logger.js";
+import { readLogStats, VALID_WINDOWS } from "./logReader.js";
 import { createProviderRouter, createProviders, ProviderRouterError, validateMessages } from "./providerRouter.js";
 import { createRateLimiter } from "./rateLimiter.js";
 
@@ -53,27 +54,24 @@ function normalizeProviderOrder(providerOrder) {
     .filter(Boolean);
 }
 
-function requireAuth(request, config) {
-  if (!config.authPassword) {
-    return {
-      ok: false,
-      statusCode: 503,
-      message: "AUTH_PASSWORD is not configured"
-    };
+function requireAuth(request, clients) {
+  const password = request.headers["x-api-password"] || "";
+  if (clients.size === 0) {
+    return { ok: false, statusCode: 503, message: "No auth clients configured" };
   }
-
-  if (request.headers["x-api-password"] !== config.authPassword) {
-    return {
-      ok: false,
-      statusCode: 401,
-      message: "Invalid API password"
-    };
+  const clientId = clients.get(password);
+  if (!clientId) {
+    return { ok: false, statusCode: 401, message: "Invalid API password" };
   }
-
-  return { ok: true };
+  return { ok: true, clientId };
 }
 
 export function createApp({ config = loadConfig(), router, logger, rateLimiter } = {}) {
+  // Support legacy config.authPassword from tests; production config always has clients.
+  const clients = config.clients instanceof Map
+    ? config.clients
+    : new Map(config.authPassword ? [[config.authPassword, "default"]] : []);
+
   const providers = createProviders(config);
   const appLogger = logger ?? createLogger();
   const appRateLimiter =
@@ -110,14 +108,14 @@ export function createApp({ config = loadConfig(), router, logger, rateLimiter }
     }
 
     if (request.method === "GET" && url.pathname === "/api/ai/providers") {
-      const auth = requireAuth(request, config);
+      const auth = requireAuth(request, clients);
 
       if (!auth.ok) {
         sendJson(response, auth.statusCode, { error: auth.message, requestId });
         return;
       }
 
-      const rl = appRateLimiter.consume(request.headers["x-api-password"]);
+      const rl = appRateLimiter.consume(auth.clientId);
       if (!rl.allowed) {
         sendJson(
           response,
@@ -143,14 +141,14 @@ export function createApp({ config = loadConfig(), router, logger, rateLimiter }
     }
 
     if (request.method === "POST" && url.pathname === "/api/ai/chat") {
-      const auth = requireAuth(request, config);
+      const auth = requireAuth(request, clients);
 
       if (!auth.ok) {
         sendJson(response, auth.statusCode, { error: auth.message, requestId });
         return;
       }
 
-      const rl = appRateLimiter.consume(request.headers["x-api-password"]);
+      const rl = appRateLimiter.consume(auth.clientId);
       if (!rl.allowed) {
         sendJson(
           response,
@@ -180,7 +178,8 @@ export function createApp({ config = loadConfig(), router, logger, rateLimiter }
         const result = await providerRouter.chat({
           messages: body.messages,
           providerOrder: normalizeProviderOrder(body.providerOrder),
-          requestId
+          requestId,
+          clientId: auth.clientId
         });
 
         sendJson(response, 200, {
@@ -211,14 +210,14 @@ export function createApp({ config = loadConfig(), router, logger, rateLimiter }
     }
 
     if (request.method === "POST" && url.pathname === "/api/ai/chat/stream") {
-      const auth = requireAuth(request, config);
+      const auth = requireAuth(request, clients);
 
       if (!auth.ok) {
         sendJson(response, auth.statusCode, { error: auth.message, requestId });
         return;
       }
 
-      const rl = appRateLimiter.consume(request.headers["x-api-password"]);
+      const rl = appRateLimiter.consume(auth.clientId);
       if (!rl.allowed) {
         sendJson(
           response,
@@ -253,7 +252,8 @@ export function createApp({ config = loadConfig(), router, logger, rateLimiter }
         const result = await providerRouter.streamChat({
           messages: body.messages,
           providerOrder: normalizeProviderOrder(body.providerOrder),
-          requestId
+          requestId,
+          clientId: auth.clientId
         });
 
         response.writeHead(200, {
@@ -287,6 +287,43 @@ export function createApp({ config = loadConfig(), router, logger, rateLimiter }
         }
       }
 
+      return;
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/ai/logs/stats") {
+      const auth = requireAuth(request, clients);
+      if (!auth.ok) {
+        sendJson(response, auth.statusCode, { error: auth.message, requestId });
+        return;
+      }
+
+      const rl = appRateLimiter.consume(auth.clientId);
+      if (!rl.allowed) {
+        sendJson(
+          response,
+          429,
+          { error: "Too many requests", requestId, retryAfter: rl.retryAfter },
+          {
+            "retry-after": String(rl.retryAfter),
+            "x-ratelimit-limit": String(rl.limit),
+            "x-ratelimit-remaining": "0",
+            "x-ratelimit-reset": String(Math.ceil(rl.resetAt / 1000))
+          }
+        );
+        return;
+      }
+
+      const window = url.searchParams.get("window") || "24h";
+      if (!VALID_WINDOWS.includes(window)) {
+        sendJson(response, 400, {
+          error: `Invalid window parameter. Accepted: ${VALID_WINDOWS.join(", ")}`,
+          requestId
+        });
+        return;
+      }
+
+      const stats = await readLogStats({ window });
+      sendJson(response, 200, { requestId, ...stats });
       return;
     }
 

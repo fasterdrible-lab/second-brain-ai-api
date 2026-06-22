@@ -14,10 +14,30 @@ function readNumber(value, fallback) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+// Parses AUTH_CLIENTS=obsidian:secret1,mcp:secret2 into Map<password, clientId>.
+// Falls back to AUTH_PASSWORD mapped to clientId "default".
+export function parseClients(env) {
+  const raw = env.AUTH_CLIENTS || "";
+  if (raw) {
+    const map = new Map();
+    for (const pair of raw.split(",")) {
+      const colon = pair.indexOf(":");
+      if (colon < 1) continue;
+      const id = pair.slice(0, colon).trim();
+      const password = pair.slice(colon + 1).trim();
+      if (id && password) map.set(password, id);
+    }
+    if (map.size > 0) return map;
+  }
+  const password = env.AUTH_PASSWORD || "";
+  return password ? new Map([[password, "default"]]) : new Map();
+}
+
 export function loadConfig(env = process.env) {
   return {
     port: readNumber(env.PORT, 3333),
     authPassword: env.AUTH_PASSWORD || "",
+    clients: parseClients(env),
     providerOrder: readProviderOrder(env.AI_PROVIDER_ORDER),
     providerTimeoutMs: readNumber(env.AI_PROVIDER_TIMEOUT_MS, 30000),
     providerSlowMs: readNumber(env.AI_PROVIDER_SLOW_MS, 10000),

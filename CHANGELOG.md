@@ -2,6 +2,42 @@
 
 ---
 
+## [0.6.0] — 2026-06-22
+
+### Adicionado — Issue 7: Autenticação multiusuário
+
+- `apps/api/src/config.js` — `parseClients(env)` exportada
+  - `AUTH_CLIENTS=obsidian:senha1,mcp:senha2` → `Map<password, clientId>`
+  - Fallback para `AUTH_PASSWORD` → clientId `"default"` (retrocompatível)
+  - Senhas com `:` permitidas (somente o primeiro `:` é delimitador)
+- `apps/api/src/server.js` — `requireAuth(request, clients)` usa o Map; retorna `{ ok, clientId }`
+  - Rate limit agora é isolado por `clientId` (não mais pela senha bruta)
+  - `clientId` propagado para `providerRouter.chat()` e `providerRouter.streamChat()`
+- `apps/api/src/providerRouter.js` — `clientId` incluído em todos os `logAttempt` (skipped, success, failed, stream\_start)
+- `apps/api/test/config.test.js` — 7 testes unitários do `parseClients`
+- `apps/api/test/server.test.js` — 3 testes de integração HTTP: autenticação com múltiplos clientes, 401 para senha inválida, isolamento do rate limit por identidade
+
+---
+
+## [0.5.0] — 2026-06-22
+
+### Adicionado — Issue 6: Dashboard de custos (query nos logs NDJSON)
+
+- `apps/api/src/logReader.js` — lê `attempts.ndjson` linha a linha via `node:readline` e agrega estatísticas de uso
+  - Janelas de tempo configuráveis: `1h`, `24h`, `7d`, `30d`, `all` (padrão: `24h`)
+  - Agrega por provider: `requests`, `successes`, `errors`, `skipped`, `inputTokens`, `outputTokens`, `avgLatencyMs`
+  - Agrega por modelo: contagem de requisições
+  - Totais globais: `requests`, `successes`, `errors`, `inputTokens`, `outputTokens`
+  - Retorna estatísticas vazias quando o arquivo de log ainda não existe
+- `apps/api/src/server.js` — endpoint `GET /api/ai/logs/stats`
+  - Auth (`x-api-password`) e rate limit aplicados
+  - Query param `?window=` com validação (400 para valores inválidos)
+  - Resposta: `{ requestId, window, since, providers, models, totals }`
+- `apps/api/test/logReader.test.js` — 8 testes unitários com `node:test`
+  - Arquivo ausente, agregação multi-provider, filtragem temporal, `window=all`, skipped, stream_start, success_slow, avgLatencyMs
+
+---
+
 ## [0.4.0] — 2026-06-21
 
 ### Adicionado — Issue 5: Streaming de resposta (SSE)

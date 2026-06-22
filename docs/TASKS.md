@@ -1,6 +1,6 @@
 # TASKS — Second Brain AI API
 
-**Atualizado:** 2026-06-21 (terceira atualização)
+**Atualizado:** 2026-06-22 (quinta atualização)
 
 ---
 
@@ -45,22 +45,25 @@
 - Timeout mantido ativo durante o stream; limpo no finally do generator
 - Testes unitários (SSE parser) e de integração HTTP com node:test
 
-## Pendente
-
-### Issue 5 — Streaming de resposta
-- Endpoint separado para streaming (ex.: `/api/ai/chat/stream`)
-- Normalizar streaming por provider (SSE ou chunks)
-- Fallback apenas antes do início do stream
-- **Pré-requisito:** testar comportamento de cada SDK provider com streaming
+### Issue 6 — Dashboard de custos
+- `apps/api/src/logReader.js` — lê NDJSON via readline, agrega por provider/model/janela
+- `GET /api/ai/logs/stats?window=1h|24h|7d|30d|all` com auth + rate limit
+- 8 testes unitários com node:test
 
 ---
 
+### Issue 7 — Autenticação multiusuário
+- `config.js` — `parseClients(env)`: `AUTH_CLIENTS=id:senha,...` → `Map<password, clientId>`; fallback para `AUTH_PASSWORD` (retrocompatível)
+- `server.js` — `requireAuth` usa Map; rate limit isolado por `clientId`; `clientId` propagado ao router
+- `providerRouter.js` — `clientId` incluído em todos os `logAttempt`
+- 7 testes unitários de config + 3 testes de integração HTTP
+
+## Pendente
+
 ## Próxima tarefa recomendada
 
-**Todas as Issues core estão concluídas.** Próximos passos sugeridos:
+**Todas as Issues planejadas estão concluídas.** Único passo restante:
 - Deploy (SFTP/CI, mencionado em commits históricos)
-- Dashboard de custos (query nos logs NDJSON)
-- Autenticação multiusuário (múltiplas senhas com identidades distintas)
 
 ---
 

@@ -1,7 +1,7 @@
 # CURRENT STATE — Second Brain AI API
 
-**Data:** 2026-06-21
-**Versão:** 0.4.0
+**Data:** 2026-06-22
+**Versão:** 0.6.0
 **Branch:** main
 
 ---
@@ -76,6 +76,8 @@ SECON BRAIN/
 | GET | `/health` | não | Status do serviço e provedores configurados |
 | GET | `/api/ai/providers` | sim | Estado operacional (circuit breaker) dos provedores |
 | POST | `/api/ai/chat` | sim | Envia mensagens, recebe resposta normalizada com fallback |
+| POST | `/api/ai/chat/stream` | sim | Streaming SSE com fallback antes do primeiro chunk |
+| GET | `/api/ai/logs/stats` | sim | Agrega logs de tentativas por provider/model; `?window=1h\|24h\|7d\|30d\|all` |
 
 Auth: header `x-api-password` com valor de `AUTH_PASSWORD`.
 
@@ -88,6 +90,8 @@ Auth: header `x-api-password` com valor de `AUTH_PASSWORD`.
 - [x] Issue 3 — Logging de tentativas em NDJSON (provider, status, latência, tokens, requestId)
 - [x] Issue 4 — Rate limit por cliente: fixed window em memória, 429 + Retry-After + X-RateLimit-*
 - [x] Issue 5 — Streaming SSE: `/api/ai/chat/stream`, fallback antes do primeiro chunk, 3 providers
+- [x] Issue 6 — Dashboard de custos: `GET /api/ai/logs/stats?window=`, agrega NDJSON por provider/model/janela
+- [x] Issue 7 — Autenticação multiusuário: `AUTH_CLIENTS=id:senha,...`, rate limit e logs por identidade de cliente
 - [x] Ordem de providers configurável via `AI_PROVIDER_ORDER`
 - [x] Override de ordem por request (`body.providerOrder`)
 - [x] Auth por senha (`x-api-password`)
@@ -99,9 +103,8 @@ Auth: header `x-api-password` com valor de `AUTH_PASSWORD`.
 
 ## Funcionalidades pendentes
 
-- [ ] Issue 5 — Streaming de resposta (endpoint separado, fallback apenas antes do início do stream)
-- [ ] Frontend / dashboard (fora de escopo da API atual)
 - [ ] Deploy (CI/CD definido para SFTP segundo commits históricos)
+- [ ] Frontend / dashboard de visualização (fora de escopo da API atual)
 
 ---
 
@@ -121,7 +124,8 @@ Auth: header `x-api-password` com valor de `AUTH_PASSWORD`.
 
 ```
 PORT=3333
-AUTH_PASSWORD=...
+AUTH_PASSWORD=...            # cliente único (retrocompatível)
+AUTH_CLIENTS=obs:senha1,mcp:senha2  # multiusuário — substitui AUTH_PASSWORD
 AI_PROVIDER_ORDER=openai,anthropic,gemini
 AI_PROVIDER_TIMEOUT_MS=30000
 AI_PROVIDER_SLOW_MS=10000
