@@ -1,0 +1,26 @@
+# Obsidian vault .gitignore
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.obsidian/cache
+.trash/
+.DS_Store
+Thumbs.db
+
+# Dados sensíveis / temporários
+.env
+.env.*
+.env*
+.secrets/
+08-IA/staging/*.md
+
+# Projeto separado (Next.js) — não faz parte desta API
+_repo_SECOND-BRAIN/
+
+# Dependências e build
+node_modules/
+apps/api/logs/
+
+# Credenciais OAuth e chaves
+client_secret*.json
+*.json.key
+.claude/

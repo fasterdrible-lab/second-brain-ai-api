@@ -1,0 +1,14 @@
+{
+  "name": "second-brain-ai-api",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "start:local": "node --env-file=../../.secrets/.env.local src/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
